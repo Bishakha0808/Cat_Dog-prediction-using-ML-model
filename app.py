@@ -1,6 +1,6 @@
 """
 Cat vs Dog Image Classification Web Application
-================================================
+All 4 ML Models: SVM, Random Forest, Logistic Regression, K-Means
 """
 
 from flask import Flask, render_template, request, jsonify
@@ -8,11 +8,10 @@ import os
 import pickle
 import numpy as np
 from PIL import Image
-import io
 import base64
 
 app = Flask(__name__)
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
 # Load configuration
 print("[1] Loading configuration...")
@@ -25,7 +24,7 @@ except Exception as e:
     print(f"✗ Error loading config: {e}")
     exit(1)
 
-# Load all models
+# Load all 4 models
 print("\n[2] Loading models...")
 MODELS = {}
 
@@ -50,53 +49,61 @@ try:
 except:
     print("✗ Logistic Regression not found")
 
+try:
+    with open('models/kmeans_model.pkl', 'rb') as f:
+        MODELS['kmeans'] = pickle.load(f)
+    print("✓ K-Means loaded")
+except:
+    print("✗ K-Means not found")
+
 if not MODELS:
     print("✗ Error: No models loaded!")
     exit(1)
 
-print("\n✓ All available models loaded successfully!")
+print(f"\n✓ Loaded {len(MODELS)} models successfully!\n")
 
 def preprocess_image(image_file):
-    """Preprocess uploaded image for prediction"""
-    try:
-        img = Image.open(image_file).convert('RGB')
-        img = img.resize((IMG_SIZE, IMG_SIZE))
-        img_array = np.array(img) / 255.0
-        return img_array
-    except Exception as e:
-        raise Exception(f"Image processing error: {e}")
+    """Preprocess uploaded image"""
+    img = Image.open(image_file).convert('RGB')
+    img = img.resize((IMG_SIZE, IMG_SIZE))
+    return np.array(img) / 255.0
 
 def predict_with_model(img_array, model_name):
-    """Make prediction using selected model"""
+    """Make prediction with selected model"""
     if model_name not in MODELS:
         raise Exception(f"Model {model_name} not available")
     
-    model = MODELS[model_name]
-    
-    # Flatten image for ML models
     img_flat = img_array.flatten().reshape(1, -1)
     
-    # Make prediction
-    pred_class = int(model.predict(img_flat)[0])
-    
-    # Get probability if available
-    if hasattr(model, 'predict_proba'):
-        proba = model.predict_proba(img_flat)[0]
-        confidence = float(proba[pred_class]) * 100
+    if model_name == 'kmeans':
+        # K-Means special handling
+        kmeans_data = MODELS['kmeans']
+        kmeans_model = kmeans_data['model']
+        label_map = kmeans_data['label_map']
+        pred = kmeans_model.predict(img_flat)[0]
+        pred_class = label_map.get(pred, pred)
+        confidence = 75.0
     else:
-        confidence = 80.0
+        # Standard ML models
+        model = MODELS[model_name]
+        pred_class = int(model.predict(img_flat)[0])
+        
+        if hasattr(model, 'predict_proba'):
+            proba = model.predict_proba(img_flat)[0]
+            confidence = float(proba[pred_class]) * 100
+        else:
+            confidence = 80.0
     
     label = "Cat" if pred_class == 0 else "Dog"
     return label, confidence
 
 @app.route('/')
 def index():
-    """Render the main page"""
     return render_template('index.html')
 
 @app.route('/predict', methods=['POST'])
 def predict():
-    """Handle prediction request"""
+    """Predict with single model"""
     try:
         if 'file' not in request.files:
             return jsonify({'error': 'No file uploaded'}), 400
@@ -106,17 +113,11 @@ def predict():
             return jsonify({'error': 'No file selected'}), 400
         
         model_name = request.form.get('model', 'svm')
-        
-        # Preprocess image
         img_array = preprocess_image(file)
-        
-        # Make prediction
         label, confidence = predict_with_model(img_array, model_name)
         
-        # Convert image to base64 for display
         file.seek(0)
-        img_bytes = file.read()
-        img_base64 = base64.b64encode(img_bytes).decode('utf-8')
+        img_base64 = base64.b64encode(file.read()).decode('utf-8')
         
         return jsonify({
             'success': True,
@@ -125,23 +126,66 @@ def predict():
             'model': model_name.replace('_', ' ').title(),
             'image': img_base64
         })
-    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/predict-all', methods=['POST'])
+def predict_all():
+    """Predict with ALL 4 models"""
+    try:
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file uploaded'}), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({'error': 'No file selected'}), 400
+        
+        img_array = preprocess_image(file)
+        
+        # Predict with all models
+        predictions = {}
+        for model_name in MODELS.keys():
+            try:
+                label, confidence = predict_with_model(img_array, model_name)
+                predictions[model_name] = {
+                    'prediction': label,
+                    'confidence': round(confidence, 2),
+                    'model': model_name.replace('_', ' ').title()
+                }
+            except Exception as e:
+                predictions[model_name] = {'error': str(e)}
+        
+        file.seek(0)
+        img_base64 = base64.b64encode(file.read()).decode('utf-8')
+        
+        return jsonify({
+            'success': True,
+            'predictions': predictions,
+            'image': img_base64
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 @app.route('/models')
 def get_models():
     """Return available models"""
-    available = []
+    model_info = {
+        'svm': 'Support Vector Machine (SVM)',
+        'random_forest': 'Random Forest',
+        'logistic_regression': 'Logistic Regression',
+        'kmeans': 'K-Means Clustering'
+    }
     
-    if 'svm' in MODELS:
-        available.append({'value': 'svm', 'name': 'Support Vector Machine (SVM)'})
-    if 'random_forest' in MODELS:
-        available.append({'value': 'random_forest', 'name': 'Random Forest'})
-    if 'logistic_regression' in MODELS:
-        available.append({'value': 'logistic_regression', 'name': 'Logistic Regression'})
+    available = []
+    for key, name in model_info.items():
+        if key in MODELS:
+            available.append({'value': key, 'name': name})
     
     return jsonify({'models': available})
 
 if __name__ == '__main__':
+    print("=" * 60)
+    print("Starting Flask Web App - Cat vs Dog Classifier")
+    print("Open browser: http://localhost:5000")
+    print("=" * 60)
     app.run(debug=True, host='0.0.0.0', port=5000)
