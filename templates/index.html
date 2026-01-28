@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cat vs Dog Classifier</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🐱 Cat vs Dog Classifier 🐶</h1>
+            <p class="subtitle">Upload an image and select a model to classify</p>
+        </header>
+
+        <div class="main-content">
+            <div class="upload-section">
+                <div class="upload-box" id="uploadBox">
+                    <input type="file" id="fileInput" accept="image/*" hidden>
+                    <div class="upload-content">
+                        <svg class="upload-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                        </svg>
+                        <p class="upload-text">Click to upload or drag and drop</p>
+                        <p class="upload-hint">PNG, JPG or JPEG (Max 16MB)</p>
+                    </div>
+                </div>
+
+                <div class="preview-box" id="previewBox" style="display: none;">
+                    <img id="previewImage" src="" alt="Preview">
+                    <button class="btn-change" id="changeBtn">Change Image</button>
+                </div>
+            </div>
+
+            <div class="model-section">
+                <label for="modelSelect" class="model-label">Select Model:</label>
+                <select id="modelSelect" class="model-select">
+                    <option value="cnn">Convolutional Neural Network (CNN)</option>
+                    <option value="svm">Support Vector Machine (SVM)</option>
+                    <option value="random_forest">Random Forest</option>
+                    <option value="logistic_regression">Logistic Regression</option>
+                    <option value="kmeans">K-Means Clustering</option>
+                </select>
+
+                <button id="predictBtn" class="btn-predict" disabled>
+                    <span class="btn-text">Classify Image</span>
+                    <span class="loader" style="display: none;"></span>
+                </button>
+            </div>
+
+            <div class="result-section" id="resultSection" style="display: none;">
+                <div class="result-card">
+                    <h2 class="result-title">Classification Result</h2>
+                    <div class="result-content">
+                        <div class="result-image-container">
+                            <img id="resultImage" src="" alt="Classified Image">
+                        </div>
+                        <div class="result-details">
+                            <div class="prediction-badge" id="predictionBadge">
+                                <span class="badge-icon" id="badgeIcon">🐱</span>
+                                <span class="badge-text" id="badgeText">Cat</span>
+                            </div>
+                            <div class="confidence-container">
+                                <div class="confidence-label">Confidence</div>
+                                <div class="confidence-bar">
+                                    <div class="confidence-fill" id="confidenceFill"></div>
+                                </div>
+                                <div class="confidence-value" id="confidenceValue">0%</div>
+                            </div>
+                            <div class="model-info">
+                                <span class="info-label">Model Used:</span>
+                                <span class="info-value" id="modelUsed">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Built with TensorFlow, Scikit-learn & Flask</p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
